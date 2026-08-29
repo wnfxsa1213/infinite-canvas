@@ -596,7 +596,7 @@ export default function AdminSettingsPage() {
                                         {(fields, { add, remove }) => (
                                             <Flex vertical gap={12}>
                                                 <Button icon={<PlusOutlined />} onClick={() => add(newAdminStorageProvider("s3", storageProviders))}>
-                                                    新增 S3/R2 配置
+                                                    新增 S3/R2/OSS 配置
                                                 </Button>
                                                 <Button icon={<PlusOutlined />} onClick={() => add(newAdminStorageProvider("webdav", storageProviders))}>
                                                     新增 WebDAV 配置
@@ -615,7 +615,7 @@ export default function AdminSettingsPage() {
                                                         <Card
                                                             key={field.key}
                                                             size="small"
-                                                            title={isWebDAV ? "WebDAV" : "S3/R2"}
+                                                            title={isWebDAV ? "WebDAV" : "S3/R2/OSS"}
                                                             extra={
                                                                 <Flex gap={8}>
                                                                     <Button size="small" loading={measuringProviderIndex === field.name} onClick={() => void measureStorageProviderAt(field.name)}>
@@ -636,7 +636,7 @@ export default function AdminSettingsPage() {
                                                                 </Col>
                                                                 <Col xs={24} md={isWebDAV ? 8 : 6}>
                                                                     <Form.Item name={[field.name, "endpoint"]} label={isWebDAV ? "WebDAV 地址" : "Endpoint"}>
-                                                                        <Input placeholder={isWebDAV ? "https://dav.example.com/webdav" : "https://<account>.r2.cloudflarestorage.com"} />
+                                                                        <Input placeholder={isWebDAV ? "https://dav.example.com/webdav" : "https://oss-cn-hangzhou.aliyuncs.com 或 R2 Endpoint"} />
                                                                     </Form.Item>
                                                                 </Col>
                                                                 {!isWebDAV && (

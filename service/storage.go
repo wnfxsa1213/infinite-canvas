@@ -760,7 +760,14 @@ func newS3RequestWithQuery(method string, provider model.StorageProvider, object
 		return nil, err
 	}
 	escapedKey := strings.TrimLeft(objectKey, "/")
-	endpoint.Path = strings.TrimRight(endpoint.Path, "/") + "/" + provider.Bucket + "/" + escapedKey
+	if isAliyunOSSEndpoint(provider.Endpoint) {
+		if !strings.HasPrefix(strings.ToLower(endpoint.Hostname()), strings.ToLower(provider.Bucket)+".") {
+			endpoint.Host = provider.Bucket + "." + endpoint.Host
+		}
+		endpoint.Path = appendStorageURLPath(endpoint.Path, escapedKey)
+	} else {
+		endpoint.Path = appendStorageURLPath(endpoint.Path, provider.Bucket, escapedKey)
+	}
 	if query != nil {
 		endpoint.RawQuery = query.Encode()
 	}
@@ -771,6 +778,9 @@ func newS3RequestWithQuery(method string, provider model.StorageProvider, object
 	if contentLength > 0 {
 		request.ContentLength = contentLength
 	}
+	if isAliyunOSSEndpoint(provider.Endpoint) {
+		request.Header.Set("x-oss-s3-compat", "true")
+	}
 	signS3Request(request, provider, escapedKey)
 	return request, nil
 }
@@ -780,14 +790,21 @@ func signS3Request(request *http.Request, provider model.StorageProvider, object
 	amzDate := nowTime.Format("20060102T150405Z")
 	dateStamp := nowTime.Format("20060102")
 	payloadHash := "UNSIGNED-PAYLOAD"
-	region := provider.Region
+	region := strings.TrimSpace(provider.Region)
+	if (region == "" || strings.EqualFold(region, "auto")) && isAliyunOSSEndpoint(provider.Endpoint) {
+		region = aliyunOSSRegion(provider.Endpoint)
+	}
 	if region == "" {
 		region = "auto"
 	}
 	request.Header.Set("Host", request.URL.Host)
+	request.Host = request.URL.Host
 	request.Header.Set("X-Amz-Date", amzDate)
 	request.Header.Set("X-Amz-Content-Sha256", payloadHash)
-	canonicalURI := "/" + provider.Bucket + "/" + strings.ReplaceAll(url.PathEscape(objectKey), "%2F", "/")
+	canonicalURI := request.URL.EscapedPath()
+	if canonicalURI == "" {
+		canonicalURI = "/"
+	}
 	canonicalHeaders := "host:" + request.URL.Host + "\n" + "x-amz-content-sha256:" + payloadHash + "\n" + "x-amz-date:" + amzDate + "\n"
 	signedHeaders := "host;x-amz-content-sha256;x-amz-date"
 	canonicalRequest := request.Method + "\n" + canonicalURI + "\n" + request.URL.RawQuery + "\n" + canonicalHeaders + "\n" + signedHeaders + "\n" + payloadHash
@@ -795,6 +812,54 @@ func signS3Request(request *http.Request, provider model.StorageProvider, object
 	stringToSign := "AWS4-HMAC-SHA256\n" + amzDate + "\n" + scope + "\n" + sha256Hex([]byte(canonicalRequest))
 	signature := hex.EncodeToString(hmacSHA256(signingKey(provider.SecretAccessKey, dateStamp, region), []byte(stringToSign)))
 	request.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential="+provider.AccessKeyID+"/"+scope+", SignedHeaders="+signedHeaders+", Signature="+signature)
+}
+
+func appendStorageURLPath(base string, parts ...string) string {
+	pathParts := []string{strings.TrimRight(base, "/")}
+	for _, part := range parts {
+		if value := strings.Trim(part, "/"); value != "" {
+			pathParts = append(pathParts, value)
+		}
+	}
+	result := strings.Join(pathParts, "/")
+	if result == "" {
+		return "/"
+	}
+	if !strings.HasPrefix(result, "/") {
+		return "/" + result
+	}
+	return result
+}
+
+func isAliyunOSSEndpoint(rawEndpoint string) bool {
+	endpoint, err := url.Parse(strings.TrimSpace(rawEndpoint))
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(endpoint.Hostname())
+	if !strings.HasSuffix(host, ".aliyuncs.com") && !strings.HasSuffix(host, ".aliyuncs.com.cn") {
+		return false
+	}
+	return strings.HasPrefix(host, "oss-") || strings.Contains(host, ".oss-")
+}
+
+func aliyunOSSRegion(rawEndpoint string) string {
+	endpoint, err := url.Parse(strings.TrimSpace(rawEndpoint))
+	if err != nil {
+		return ""
+	}
+	host := strings.ToLower(endpoint.Hostname())
+	marker := "oss-"
+	index := strings.Index(host, marker)
+	if index < 0 {
+		return ""
+	}
+	region := strings.Split(host[index+len(marker):], ".")[0]
+	region = strings.TrimSuffix(region, "-internal")
+	if region == "" || region == "accelerate" {
+		return ""
+	}
+	return region
 }
 
 func signingKey(secret string, dateStamp string, region string) []byte {

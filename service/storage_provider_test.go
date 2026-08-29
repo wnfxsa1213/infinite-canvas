@@ -1,6 +1,8 @@
 package service
 
 import (
+	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/tigerowo/infinite-canvas/model"
@@ -89,5 +91,58 @@ func TestNewWebDAVClientValidatesEndpoint(t *testing.T) {
 	}
 	if _, err := newWebDAVClient(model.StorageProvider{Endpoint: "https://dav.example.com/webdav"}); err != nil {
 		t.Fatalf("valid WebDAV endpoint should be accepted: %v", err)
+	}
+}
+
+func TestNewS3RequestUsesAliyunOSSVirtualHostStyle(t *testing.T) {
+	request, err := newS3Request(http.MethodPut, model.StorageProvider{
+		Endpoint:        "https://oss-cn-hangzhou.aliyuncs.com",
+		Region:          "auto",
+		Bucket:          "media",
+		AccessKeyID:     "key",
+		SecretAccessKey: "secret",
+	}, "canvas/image one.png", nil, 0)
+	if err != nil {
+		t.Fatalf("newS3Request() error = %v", err)
+	}
+	if got, want := request.URL.String(), "https://media.oss-cn-hangzhou.aliyuncs.com/canvas/image%20one.png"; got != want {
+		t.Fatalf("request URL = %q, want %q", got, want)
+	}
+	if got := request.Header.Get("x-oss-s3-compat"); got != "true" {
+		t.Fatalf("x-oss-s3-compat = %q, want true", got)
+	}
+	if !strings.Contains(request.Header.Get("Authorization"), "/cn-hangzhou/s3/aws4_request") {
+		t.Fatalf("Authorization should use derived OSS region: %q", request.Header.Get("Authorization"))
+	}
+}
+
+func TestNewS3RequestKeepsPathStyleForOtherEndpoints(t *testing.T) {
+	request, err := newS3Request(http.MethodGet, model.StorageProvider{
+		Endpoint:        "https://s3.example.com",
+		Region:          "us-east-1",
+		Bucket:          "media",
+		AccessKeyID:     "key",
+		SecretAccessKey: "secret",
+	}, "canvas/image.png", nil, 0)
+	if err != nil {
+		t.Fatalf("newS3Request() error = %v", err)
+	}
+	if got, want := request.URL.String(), "https://s3.example.com/media/canvas/image.png"; got != want {
+		t.Fatalf("request URL = %q, want %q", got, want)
+	}
+	if request.Header.Get("x-oss-s3-compat") != "" {
+		t.Fatal("non-OSS request should not set x-oss-s3-compat")
+	}
+}
+
+func TestAliyunOSSRegion(t *testing.T) {
+	for endpoint, want := range map[string]string{
+		"https://oss-cn-hangzhou.aliyuncs.com":          "cn-hangzhou",
+		"https://oss-cn-shenzhen-internal.aliyuncs.com": "cn-shenzhen",
+		"https://media.oss-cn-beijing.aliyuncs.com":     "cn-beijing",
+	} {
+		if got := aliyunOSSRegion(endpoint); got != want {
+			t.Fatalf("aliyunOSSRegion(%q) = %q, want %q", endpoint, got, want)
+		}
 	}
 }

@@ -453,9 +453,9 @@ export function AppConfigModal() {
                             <section className="mb-5 mt-4 rounded-xl border border-stone-200 bg-stone-50/70 p-3 dark:border-stone-800 dark:bg-stone-900/50">
                                 <div className="flex items-center justify-between gap-3">
                                     <div>
-                                        <div className="text-sm font-medium">用户 S3/R2 存储</div>
+                                        <div className="text-sm font-medium">用户 S3/R2/OSS 存储</div>
                                         <div className="mt-1 text-xs text-stone-500">
-                                            开启后，新生成图片和媒体文件会优先保存到你的 S3 兼容对象存储。
+                                            开启后，新生成图片和媒体文件会优先保存到你的 S3 兼容对象存储（支持阿里云 OSS）。
                                             {storageUsageText ? <>当前容量：{storageUsageText}</> : null}
                                         </div>
                                     </div>
@@ -471,8 +471,8 @@ export function AppConfigModal() {
                                 {userStorage.enabled ? (
                                     <div className="mt-3 grid gap-3 md:grid-cols-2">
                                         <Input value={userStorage.name} placeholder="配置名称" onChange={(event) => setUserStorage((value) => ({ ...value, name: event.target.value }))} />
-                                        <Input value={userStorage.endpoint} placeholder="Endpoint，例如 https://<account>.r2.cloudflarestorage.com" onChange={(event) => setUserStorage((value) => ({ ...value, endpoint: event.target.value }))} />
-                                        <Input value={userStorage.region} placeholder="Region，R2 通常为 auto" onChange={(event) => setUserStorage((value) => ({ ...value, region: event.target.value }))} />
+                                        <Input value={userStorage.endpoint} placeholder="Endpoint，例如 https://oss-cn-hangzhou.aliyuncs.com" onChange={(event) => setUserStorage((value) => ({ ...value, endpoint: event.target.value }))} />
+                                        <Input value={userStorage.region} placeholder="Region，例如 cn-hangzhou；R2 为 auto" onChange={(event) => setUserStorage((value) => ({ ...value, region: event.target.value }))} />
                                         <Input value={userStorage.bucket} placeholder="Bucket 名称" onChange={(event) => setUserStorage((value) => ({ ...value, bucket: event.target.value }))} />
                                         <Input value={userStorage.accessKeyId} placeholder="Access Key ID" onChange={(event) => setUserStorage((value) => ({ ...value, accessKeyId: event.target.value }))} />
                                         <Input.Password value={userStorage.secretAccessKey} placeholder="Secret Access Key" onChange={(event) => setUserStorage((value) => ({ ...value, secretAccessKey: event.target.value }))} />
