@@ -781,11 +781,13 @@ func newS3RequestWithQuery(method string, provider model.StorageProvider, object
 	if isAliyunOSSEndpoint(provider.Endpoint) {
 		request.Header.Set("x-oss-s3-compat", "true")
 	}
-	signS3Request(request, provider, escapedKey)
+	if err := signS3Request(request, provider, escapedKey); err != nil {
+		return nil, err
+	}
 	return request, nil
 }
 
-func signS3Request(request *http.Request, provider model.StorageProvider, objectKey string) {
+func signS3Request(request *http.Request, provider model.StorageProvider, objectKey string) error {
 	nowTime := time.Now().UTC()
 	amzDate := nowTime.Format("20060102T150405Z")
 	dateStamp := nowTime.Format("20060102")
@@ -793,6 +795,9 @@ func signS3Request(request *http.Request, provider model.StorageProvider, object
 	region := strings.TrimSpace(provider.Region)
 	if (region == "" || strings.EqualFold(region, "auto")) && isAliyunOSSEndpoint(provider.Endpoint) {
 		region = aliyunOSSRegion(provider.Endpoint)
+		if region == "" {
+			return errors.New("阿里云 OSS 加速 Endpoint 需要显式 Region")
+		}
 	}
 	if region == "" {
 		region = "auto"
@@ -812,6 +817,7 @@ func signS3Request(request *http.Request, provider model.StorageProvider, object
 	stringToSign := "AWS4-HMAC-SHA256\n" + amzDate + "\n" + scope + "\n" + sha256Hex([]byte(canonicalRequest))
 	signature := hex.EncodeToString(hmacSHA256(signingKey(provider.SecretAccessKey, dateStamp, region), []byte(stringToSign)))
 	request.Header.Set("Authorization", "AWS4-HMAC-SHA256 Credential="+provider.AccessKeyID+"/"+scope+", SignedHeaders="+signedHeaders+", Signature="+signature)
+	return nil
 }
 
 func appendStorageURLPath(base string, parts ...string) string {
@@ -849,14 +855,33 @@ func aliyunOSSRegion(rawEndpoint string) string {
 		return ""
 	}
 	host := strings.ToLower(endpoint.Hostname())
-	marker := "oss-"
-	index := strings.Index(host, marker)
-	if index < 0 {
+	base := host
+	suffixMatched := false
+	for _, suffix := range []string{".aliyuncs.com", ".aliyuncs.com.cn"} {
+		if strings.HasSuffix(base, suffix) {
+			base = strings.TrimSuffix(base, suffix)
+			suffixMatched = true
+			break
+		}
+	}
+	if !suffixMatched {
 		return ""
 	}
-	region := strings.Split(host[index+len(marker):], ".")[0]
+	marker := ".oss-"
+	index := strings.LastIndex(base, marker)
+	start := index + len(marker)
+	if index < 0 {
+		if !strings.HasPrefix(base, "oss-") {
+			return ""
+		}
+		start = len("oss-")
+	}
+	if start >= len(base) {
+		return ""
+	}
+	region := base[start:]
 	region = strings.TrimSuffix(region, "-internal")
-	if region == "" || region == "accelerate" {
+	if region == "" || strings.HasPrefix(region, "accelerate") {
 		return ""
 	}
 	return region

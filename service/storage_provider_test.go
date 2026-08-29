@@ -137,12 +137,42 @@ func TestNewS3RequestKeepsPathStyleForOtherEndpoints(t *testing.T) {
 
 func TestAliyunOSSRegion(t *testing.T) {
 	for endpoint, want := range map[string]string{
-		"https://oss-cn-hangzhou.aliyuncs.com":          "cn-hangzhou",
-		"https://oss-cn-shenzhen-internal.aliyuncs.com": "cn-shenzhen",
-		"https://media.oss-cn-beijing.aliyuncs.com":     "cn-beijing",
+		"https://oss-cn-hangzhou.aliyuncs.com":              "cn-hangzhou",
+		"https://oss-cn-shenzhen-internal.aliyuncs.com":     "cn-shenzhen",
+		"https://media.oss-cn-beijing.aliyuncs.com":         "cn-beijing",
+		"https://my-oss-files.oss-cn-hangzhou.aliyuncs.com": "cn-hangzhou",
 	} {
 		if got := aliyunOSSRegion(endpoint); got != want {
 			t.Fatalf("aliyunOSSRegion(%q) = %q, want %q", endpoint, got, want)
 		}
+	}
+	for _, endpoint := range []string{
+		"https://oss-accelerate.aliyuncs.com",
+		"https://oss-accelerate-overseas.aliyuncs.com",
+	} {
+		if got := aliyunOSSRegion(endpoint); got != "" {
+			t.Fatalf("aliyunOSSRegion(%q) = %q, want empty for accelerate endpoint", endpoint, got)
+		}
+	}
+}
+
+func TestAliyunOSSAccelerateEndpointRequiresExplicitRegion(t *testing.T) {
+	if _, err := newS3Request(http.MethodPut, model.StorageProvider{
+		Endpoint:        "https://oss-accelerate.aliyuncs.com",
+		Region:          "auto",
+		Bucket:          "media",
+		AccessKeyID:     "key",
+		SecretAccessKey: "secret",
+	}, "canvas/image.png", nil, 0); err == nil {
+		t.Fatal("accelerate OSS endpoint with auto region should fail")
+	}
+	if _, err := newS3Request(http.MethodPut, model.StorageProvider{
+		Endpoint:        "https://oss-accelerate.aliyuncs.com",
+		Region:          "cn-hangzhou",
+		Bucket:          "media",
+		AccessKeyID:     "key",
+		SecretAccessKey: "secret",
+	}, "canvas/image.png", nil, 0); err != nil {
+		t.Fatalf("accelerate OSS endpoint with explicit region should work: %v", err)
 	}
 }
