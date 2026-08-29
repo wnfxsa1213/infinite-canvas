@@ -11,7 +11,8 @@ export const modelChannelDefaultBaseUrls: Record<ModelChannelProtocol, string> =
 };
 
 export const modelChannelApiKeyUrls: Partial<Record<ModelChannelProtocol, string>> = {
-    metaso: "https://metaso.cn/minimax-h3/?s=tt",
-    apimart: "https://apimart.ai/register?aff=fWMrEv",
-    mimo: "https://platform.xiaomimimo.com/?ref=JFZQR2",
+    // 联盟推广链接暂时关闭；后续接入广告时取消对应行注释。
+    // metaso: "https://metaso.cn/minimax-h3/?s=tt",
+    // apimart: "https://apimart.ai/register?aff=fWMrEv",
+    // mimo: "https://platform.xiaomimimo.com/?ref=JFZQR2",
 };
